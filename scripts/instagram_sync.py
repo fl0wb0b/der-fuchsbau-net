@@ -4,7 +4,9 @@
 Läuft in der GitHub Action „Seite veröffentlichen“: holt die neuesten
 Posts aus dem Behold-JSON-Feed, verkleinert die Bilder, entfernt
 EXIF-Daten (Datenschutz: Handyfotos enthalten oft GPS-Koordinaten) und
-legt sie unter gallery/ ab. Von dort gehen sie direkt ins Pages-Artefakt,
+legt sie unter gallery/ ab. Die Texte der Posts werden nicht übernommen
+(Datenschutz: sie erzählen aus dem Alltag der Kinder); als Bildtext dient
+das Datum. Von dort gehen sie direkt ins Pages-Artefakt,
 nicht ins Git-Repo (gallery/ steht in .gitignore). Die Website zeigt
 ausschließlich diese Kopien — Besucher haben keinen Kontakt zu Meta/Behold.
 
@@ -18,6 +20,7 @@ import json
 import os
 import sys
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 import requests
 from PIL import Image
@@ -27,6 +30,17 @@ MAX_POSTS = 6
 MAX_WIDTH = 640  # Raster zeigt die Fotos höchstens ~300 px breit; 640 reicht auch für Retina
 JPEG_QUALITY = 82
 OUT_DIR = "gallery"
+MONATE = ("Januar", "Februar", "März", "April", "Mai", "Juni", "Juli",
+          "August", "September", "Oktober", "November", "Dezember")
+
+
+def bildtext(timestamp) -> str:
+    """Neutraler Alternativtext aus dem Zeitstempel des Posts (z. B. 2026-12-11T20:10:39+0000)."""
+    try:
+        tag = datetime.strptime(str(timestamp), "%Y-%m-%dT%H:%M:%S%z").astimezone(ZoneInfo("Europe/Berlin"))
+    except ValueError:
+        return "Instagram-Beitrag aus dem Fuchsbau"
+    return f"Instagram-Beitrag vom {tag.day}. {MONATE[tag.month - 1]} {tag.year}"
 
 
 def main() -> int:
@@ -92,14 +106,9 @@ def main() -> int:
         im.save(os.path.join(OUT_DIR, filename), "JPEG",
                 quality=JPEG_QUALITY, optimize=True)
 
-        caption = (post.get("caption") or "").strip().replace("\n", " ")
-        alt = caption if len(caption) <= 120 else caption[:117] + "…"
-        if len(caption) > 220:
-            caption = caption[:217].rsplit(" ", 1)[0] + "…"
         items.append({
             "file": filename,
-            "alt": alt or "Foto aus dem Fuchsbau (von Instagram)",
-            "caption": caption,
+            "alt": bildtext(post.get("timestamp")),
             "link": post.get("permalink") or "",
         })
 
